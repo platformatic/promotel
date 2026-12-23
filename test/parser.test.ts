@@ -200,6 +200,30 @@ negative_exp_metric 4.56e-3
       assert.strictEqual(writeRequest.timeseries[0]!.samples[0]!.value, 1.23e10);
       assert.strictEqual(writeRequest.timeseries[1]!.samples[0]!.value, 4.56e-3);
     });
+
+    it('should skip long malformed values without excessive backtracking', () => {
+      const digits = '1'.repeat(3000);
+      const lines = [
+        `m{} ${digits}x`,
+        `m{} 1.${digits}x`,
+        `m{} 1e${digits}x`,
+        `m{} 1 ${digits}x`,
+        // The label block ends at the first "}", so the digits are read as the value
+        `m{path="} ${digits}"} 1`
+      ];
+
+      for (const line of lines) {
+        const start = performance.now();
+        const writeRequest = parse(`${line}\nvalid_metric 42 1640995200000\n`);
+        const elapsed = performance.now() - start;
+
+        assert.strictEqual(writeRequest.timeseries.length, 1);
+        assert.strictEqual(writeRequest.timeseries[0]!.samples[0]!.value, 42);
+        assert.strictEqual(writeRequest.timeseries[0]!.samples[0]!.timestamp, 1640995200000);
+        // Linear matching takes a few milliseconds, cubic backtracking takes seconds
+        assert.ok(elapsed < 1000, `Parsing ${line.slice(0, 12)}... took ${elapsed}ms`);
+      }
+    });
     
   });
   

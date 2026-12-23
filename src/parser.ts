@@ -104,7 +104,7 @@ function parseAndAddMetricLine(
   metricMetadata: Map<string, prometheus.IMetricMetadata>
 ): boolean {
   // Match metric_name{label="value"} value [timestamp]
-  const match = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*(?:\{[^}]*\})?) ([+-]?(?:\d*\.)?(?:\d+\.?\d*)?(?:[eE][+-]?\d+)?) ?(\d+)?$/);
+  const match = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*(?:\{[^}]*\})?) ([+-]?(?:\d+(?:\.(?:\d+(?:\.\d*)?)?)?|\.(?:\d+(?:\.\d*)?)?)?(?:[eE][+-]?\d+)?)(?: (\d+)?)?$/);
 
   if (!match) {
     return false; // Skip invalid lines
