@@ -201,6 +201,37 @@ negative_exp_metric 4.56e-3
       assert.strictEqual(writeRequest.timeseries[1]!.samples[0]!.value, 4.56e-3);
     });
 
+    it('should preserve non-finite sample values', () => {
+      const { timeseries } = parse('m NaN\nm Nan\nm +Inf\nm -Inf\nm Infinity\n');
+      assert.strictEqual(timeseries.length, 1);
+      assert.deepStrictEqual(timeseries[0]!.samples.map(sample => sample.value), [
+        NaN, NaN, Infinity, -Infinity, Infinity
+      ]);
+    });
+
+    it('should skip partial matches for sample values', () => {
+      const { timeseries } = parse('m NaNx\nm +Inf1\nm 1.2.3\nm .5e2\n');
+      assert.strictEqual(timeseries.length, 1);
+      assert.deepStrictEqual(timeseries[0]!.samples.map(sample => sample.value), [50]);
+    });
+
+    it('should accept tabs and spaces between sample tokens', () => {
+      const { timeseries } = parse('m\t1\nm  2\nm \t {a="1"}  3\t 1640995200000\n');
+      assert.strictEqual(timeseries.length, 2);
+      assert.deepStrictEqual(timeseries[0]!.samples.map(sample => sample.value), [1, 2]);
+      assert.deepStrictEqual(timeseries[1]!.labels[0], { name: 'a', value: '1' });
+      assert.deepStrictEqual(timeseries[1]!.samples, [{ value: 3, timestamp: 1640995200000 }]);
+    });
+
+    it('should keep closing braces inside quoted label values', () => {
+      const path = '} ' + '1'.repeat(3000);
+      const { timeseries } = parse(`m{route="/users/{id}",path="${path}"} 1\n`);
+      assert.strictEqual(timeseries.length, 1);
+      assert.deepStrictEqual(timeseries[0]!.labels[0], { name: 'route', value: '/users/{id}' });
+      assert.deepStrictEqual(timeseries[0]!.labels[1], { name: 'path', value: path });
+      assert.strictEqual(timeseries[0]!.samples[0]!.value, 1);
+    });
+
     it('should skip long malformed values without excessive backtracking', () => {
       const digits = '1'.repeat(3000);
       const lines = [
@@ -208,8 +239,8 @@ negative_exp_metric 4.56e-3
         `m{} 1.${digits}x`,
         `m{} 1e${digits}x`,
         `m{} 1 ${digits}x`,
-        // The label block ends at the first "}", so the digits are read as the value
-        `m{path="} ${digits}"} 1`
+        // The closing brace inside the label is not a terminator.
+        `m{path="} ${digits}" 1`
       ];
 
       for (const line of lines) {
