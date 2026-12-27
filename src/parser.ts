@@ -103,31 +103,21 @@ function parseAndAddMetricLine(
   timeSeriesByFamily: Map<string, prometheus.ITimeSeries[]>,
   metricMetadata: Map<string, prometheus.IMetricMetadata>
 ): boolean {
-  // Match metric_name{label="value"} value [timestamp]
-  const match = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*(?:\{[^}]*\})?) ([+-]?(?:\d+(?:\.(?:\d+(?:\.\d*)?)?)?|\.(?:\d+(?:\.\d*)?)?)?(?:[eE][+-]?\d+)?)(?: (\d+)?)?$/);
+  // Match quoted label values as a whole so braces in them do not end the label block.
+  const match = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:[ \t]*\{((?:[^"{}]|"(?:[^"\\]|\\.)*")*)\})?[ \t]+(\S+)(?:[ \t]+(\d+))?$/);
 
   if (!match) {
     return false; // Skip invalid lines
   }
 
-  const [, nameWithLabels, valueStr, timestampStr] = match;
-
-  if (!nameWithLabels || !valueStr) {
+  const [, name, labelsStr = '', valueStr, timestampStr] = match;
+  const value = parseSampleValue(valueStr);
+  if (value === undefined) {
     return false;
   }
 
-  // Parse name and labels directly without custom return type
-  const braceIndex = nameWithLabels.indexOf('{');
-  const name = braceIndex === -1 ? nameWithLabels : nameWithLabels.slice(0, braceIndex);
-  const labelsStr = braceIndex === -1 ? '' : nameWithLabels.slice(braceIndex + 1, -1);
   const labels = parseLabels(labelsStr);
-
-  const value = parseFloat(valueStr);
   const timestamp = timestampStr ? parseInt(timestampStr, 10) : Date.now();
-
-  if (isNaN(value)) {
-    throw new Error(`Invalid value: ${valueStr}`);
-  }
 
   // Add directly to time series collections
   const baseName = extractBaseMetricName(name);
@@ -178,6 +168,16 @@ function parseAndAddMetricLine(
   }
 
   return true;
+}
+
+// NaN is a valid sample, so use undefined to distinguish invalid tokens.
+function parseSampleValue(token: string): number | undefined {
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token)) {
+    return Number(token);
+  }
+  if (/^nan$/i.test(token)) return NaN;
+  if (/^[+-]?inf(?:inity)?$/i.test(token)) return token[0] === '-' ? -Infinity : Infinity;
+  return undefined;
 }
 
 /**
